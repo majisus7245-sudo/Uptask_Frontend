@@ -50,6 +50,10 @@ export type TaskStatus = z.infer<typeof taskStatusSchema>
 
 export const taskSchema = z.object({
     _id: z.string(),
+    code: z.string().default(''),
+    duration: z.number().default(1),
+    predecessors: z.array(z.string()).default([]),
+    assignedTo: userSchema.nullable().default(null),
     name: z.string(),
     description: z.string(),
     project: z.string(),
@@ -68,13 +72,19 @@ export const taskSchema = z.object({
 
 export const taskProjectSchema = taskSchema.pick({
     _id: true,
+    code: true,
+    duration: true,
+    predecessors: true,
+    assignedTo: true,
     name: true,
     description: true,
     status: true
 })
 
 export type Task = z.infer<typeof taskSchema>
-export type TaskFormData = Pick<Task, 'name' | 'description'>
+export type TaskFormData = Pick<Task, 'name' | 'description' | 'code' | 'duration' | 'predecessors'> & {
+    assignedTo: string // '' = pendiente por asignar
+}
 export type TaskProject = z.infer<typeof taskProjectSchema>
 
 /** Projects */

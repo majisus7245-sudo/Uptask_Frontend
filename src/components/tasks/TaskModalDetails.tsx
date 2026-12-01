@@ -8,6 +8,9 @@ import { formatDate } from '@/utils/utils';
 import { statusTranslations } from '@/locales/es';
 import type { TaskStatus } from '@/types/index';
 import NotesPanel from '../notes/NotesPanel';
+import { getFullProject } from '@/api/ProjectAPI';
+import { useAuth } from '@/hooks/useAuth';
+import { canEditTask, getBlockingPredecessors } from '@/utils/policies';
 
 export default function TaskModalDetails() {
 
@@ -24,6 +27,12 @@ export default function TaskModalDetails() {
         queryFn: () => getTaskById({projectId, taskId}),
         enabled: !!taskId,
         retry: false
+    })
+
+    const { data: user } = useAuth()
+    const { data: project } = useQuery({
+        queryKey: ['project', projectId],
+        queryFn: () => getFullProject(projectId),
     })
 
     const queryClient = useQueryClient()
@@ -53,6 +62,14 @@ export default function TaskModalDetails() {
         toast.error(error.message, {toastId: 'error'})
         return <Navigate to={`/projects/${projectId}`} />   
     }
+
+    const canEdit = !!data && !!project && !!user && canEditTask(project.manager, data.assignedTo, user._id)
+    const isCompleted = data?.status === 'completed'
+    const blocking = data && project ? getBlockingPredecessors(data, project.tasks) : []
+    const canChangeStatus = canEdit && !isCompleted
+    const predecessorCodes = data?.predecessors
+        .map(id => project?.tasks.find(t => t._id === id)?.code)
+        .filter(Boolean) ?? []
 
     if(data) return (
         <>
@@ -91,6 +108,21 @@ export default function TaskModalDetails() {
                                     </Dialog.Title>
 
                                     <p className='text-lg text-slate-500 mb-2'>Descripción: {data.description}</p>
+
+                                    <div className='grid grid-cols-2 gap-3 my-5 text-slate-600'>
+                                        <p><span className='font-bold'>ID:</span> {data.code || '—'}</p>
+                                        <p><span className='font-bold'>Duración:</span> {data.duration} {data.duration === 1 ? 'día' : 'días'}</p>
+                                        <p>
+                                            <span className='font-bold'>Predecesoras:</span>{' '}
+                                            {predecessorCodes.length ? predecessorCodes.join(', ') : 'Ninguna (inicia el día 1)'}
+                                        </p>
+                                        <p>
+                                            <span className='font-bold'>Responsable:</span>{' '}
+                                            {data.assignedTo
+                                                ? data.assignedTo.name
+                                                : <span className='text-amber-600'>Pendiente por asignar</span>}
+                                        </p>
+                                    </div>
                                     
                                     {data.completedBy.length ? (
                                         <>
@@ -111,14 +143,28 @@ export default function TaskModalDetails() {
                                     <div className='my-5 space-y-3'>
                                         <label className='font-bold'>Estado Actual:</label>
                                         <select 
-                                            className='w-full p-3 bg-white border border-gray-300'
-                                            defaultValue={data.status}
+                                            className='w-full p-3 bg-white border border-gray-300 disabled:bg-slate-100 disabled:cursor-not-allowed'
+                                            value={data.status}
                                             onChange={handleChange}
+                                            disabled={!canChangeStatus}
                                         >
                                             {Object.entries(statusTranslations).map(([key, value]) => (
-                                                <option value={key} key={key}>{value}</option>
+                                                <option
+                                                    value={key}
+                                                    key={key}
+                                                    disabled={key !== 'pending' && blocking.length > 0}
+                                                >{value}</option>
                                             ))}
                                         </select>
+                                        {isCompleted ? (
+                                            <p className='text-sm text-emerald-700'>Esta tarea ya fue completada y no puede cambiar de estado.</p>
+                                        ) : !canEdit ? (
+                                            <p className='text-sm text-slate-500'>Solo el responsable de la tarea puede cambiar su estado.</p>
+                                        ) : blocking.length > 0 && (
+                                            <p className='text-sm text-slate-500'>
+                                                🔒 Bloqueada. No puede iniciar hasta que se completen: <span className='font-bold'>{blocking.join(', ')}</span>
+                                            </p>
+                                        )}
                                     </div>
 
                                     <NotesPanel 

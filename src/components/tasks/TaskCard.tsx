@@ -1,7 +1,7 @@
 import { deleteTask } from "@/api/TaskAPI"
 import type { TaskProject } from "@/types/index"
 import { Menu, Transition } from "@headlessui/react"
-import { EllipsisVerticalIcon } from "@heroicons/react/20/solid"
+import { EllipsisVerticalIcon, LockClosedIcon } from "@heroicons/react/20/solid"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "react-toastify"
@@ -11,12 +11,17 @@ import { useDraggable } from '@dnd-kit/core'
 type TaskCardProps = {
     task: TaskProject
     canEdit: boolean
+    canDelete: boolean
+    canMove: boolean
+    blockedBy: string[]
 }
 
-export default function TaskCard({task, canEdit} : TaskCardProps) {
+export default function TaskCard({task, canEdit, canDelete, canMove, blockedBy} : TaskCardProps) {
 
+    const isBlocked = blockedBy.length > 0
     const { attributes, listeners, setNodeRef, transform } = useDraggable({
-        id: task._id
+        id: task._id,
+        disabled: !canMove
     })
     const navigate = useNavigate()
     const params = useParams()
@@ -45,7 +50,7 @@ export default function TaskCard({task, canEdit} : TaskCardProps) {
     } : undefined
 
   return (
-    <li className="p-5 bg-white border border-slate-300 flex justify-between gap-3">
+    <li className={`p-5 border flex justify-between gap-3 ${isBlocked ? 'bg-slate-100 border-slate-200 opacity-75' : 'bg-white border-slate-300'}`}>
         <div 
             {...listeners}
             {...attributes}
@@ -53,10 +58,28 @@ export default function TaskCard({task, canEdit} : TaskCardProps) {
             style={style}
             className=" min-w-0 flex flex-col gap-y-4"
         >
-            <p className="text-xl font-bold text-slate-600 text-left cursor-pointer">
+            <div className="flex items-center gap-2">
+                <span className="bg-fuchsia-600 text-white text-xs font-black px-2 py-1 rounded">
+                    {task.code || '?'}
+                </span>
+                <span className="text-xs text-slate-500">{task.duration} {task.duration === 1 ? 'día' : 'días'}</span>
+            </div>
+            {isBlocked && (
+                <p className="flex items-center gap-1 text-xs font-bold text-slate-500">
+                    <LockClosedIcon className="h-4 w-4" />
+                    Esperando: {blockedBy.join(', ')}
+                </p>
+            )}
+            <p className={`text-xl font-bold text-slate-600 text-left ${canMove ? 'cursor-grab' : 'cursor-default'}`}>
                 {task.name}
             </p>
             <p className="text-slate-500">{task.description}</p>
+            <p className="text-sm">
+                <span className="font-bold text-slate-600">Responsable: </span>
+                {task.assignedTo
+                    ? <span className="text-slate-600">{task.assignedTo.name}</span>
+                    : <span className="text-amber-600">Pendiente por asignar</span>}
+            </p>
         </div>
         <div className="flex shrink-0 gap-x-6">
             <Menu as="div" className="relative flex-none">
@@ -81,7 +104,6 @@ export default function TaskCard({task, canEdit} : TaskCardProps) {
                             </button>
                         </Menu.Item>
                         {canEdit && (
-                            <>
                                 <Menu.Item>
                                     <button 
                                         type='button' 
@@ -91,7 +113,8 @@ export default function TaskCard({task, canEdit} : TaskCardProps) {
                                         Editar Tarea
                                     </button>
                                 </Menu.Item>
-
+                        )}
+                        {canDelete && (
                                 <Menu.Item>
                                     <button 
                                         type='button' 
@@ -101,7 +124,6 @@ export default function TaskCard({task, canEdit} : TaskCardProps) {
                                         Eliminar Tarea
                                     </button>
                                 </Menu.Item>
-                            </>
                         )}
                         
                     </Menu.Items>

@@ -1,4 +1,5 @@
-import type { Project, TaskProject, TaskStatus } from "@/types/index"
+import type { Project, TaskProject, TaskStatus, User } from "@/types/index"
+import { canEditTask, getBlockingPredecessors, isManager } from "@/utils/policies"
 import TaskCard from "./TaskCard"
 import { statusTranslations } from "@/locales/es"
 import DropTask from "./DropTask"
@@ -10,7 +11,8 @@ import { useParams } from "react-router-dom"
 
 type TaskListProps = {
     tasks: TaskProject[]
-    canEdit: boolean
+    managerId: Project['manager']
+    userId: User['_id']
 }
 
 type GroupedTasks = {
@@ -33,7 +35,7 @@ const statusStyles : { [key: string] : string } = {
     completed: "border-t-emerald-500"
 }
 
-export default function TaskList({tasks, canEdit} : TaskListProps) {
+export default function TaskList({tasks, managerId, userId} : TaskListProps) {
 
     const params = useParams()
     const projectId = params.projectId!
@@ -49,6 +51,8 @@ export default function TaskList({tasks, canEdit} : TaskListProps) {
         mutationFn: updateStatusTask,
         onError: (error) => {
             toast.error(error.message)
+            // Revertir la actualización optimista
+            queryClient.invalidateQueries({queryKey: ['project', projectId]})
         },
         onSuccess: (data) => {
             queryClient.invalidateQueries({queryKey: ['project', projectId]})
@@ -56,12 +60,44 @@ export default function TaskList({tasks, canEdit} : TaskListProps) {
         }
     })
 
+    const blockedBy = (task : TaskProject) => getBlockingPredecessors(task, tasks)
+
+    const renderCard = (task : TaskProject) => {
+        const blocking = task.status === 'pending' ? blockedBy(task) : []
+        return (
+            <TaskCard
+                key={task._id}
+                task={task}
+                canEdit={canEditTask(managerId, task.assignedTo, userId)}
+                canDelete={isManager(managerId, userId)}
+                canMove={canEditTask(managerId, task.assignedTo, userId) && task.status !== 'completed' && blocking.length === 0}
+                blockedBy={blocking}
+            />
+        )
+    }
+
     const handleDragEnd = (e : DragEndEvent) => {
         const { over, active } = e
 
         if(over && over.id){
             const taskId = active.id.toString()
+            const task = tasks.find(t => t._id === taskId)
             const status = over.id as TaskStatus
+            if(!task || task.status === status) return
+
+            if(!canEditTask(managerId, task.assignedTo, userId)){
+                toast.error('Solo el responsable de la tarea puede cambiar su estado')
+                return
+            }
+            if(task.status === 'completed'){
+                toast.error('Una tarea completada no puede cambiar de estado')
+                return
+            }
+            const blocking = blockedBy(task)
+            if(status !== 'pending' && blocking.length){
+                toast.error(`La tarea está bloqueada. Esperando: ${blocking.join(', ')}`)
+                return
+            }
             mutate({projectId, taskId, status})
 
             queryClient.setQueryData(['project', projectId], (oldData : Project) => {
@@ -99,13 +135,41 @@ export default function TaskList({tasks, canEdit} : TaskListProps) {
 
                             <DropTask status={status} />
 
-                            <ul className='mt-5 space-y-5'>
-                                {tasks.length === 0 ? (
-                                    <li className="text-gray-500 text-center pt-3">No Hay tareas</li>
-                                ) : (
-                                    tasks.map(task => <TaskCard key={task._id} task={task} canEdit={canEdit} />)
-                                )}
-                            </ul>
+                            {status === 'pending' && tasks.length > 0 ? (() => {
+                                const ready = tasks.filter(t => blockedBy(t).length === 0)
+                                const blocked = tasks.filter(t => blockedBy(t).length > 0)
+                                return (
+                                    <>
+                                        <p className="mt-5 text-sm font-bold uppercase text-emerald-700">
+                                            Listas para iniciar ({ready.length})
+                                        </p>
+                                        <ul className='mt-3 space-y-5'>
+                                            {ready.length === 0
+                                                ? <li className="text-gray-500 text-center text-sm">Ninguna por ahora</li>
+                                                : ready.map(renderCard)}
+                                        </ul>
+
+                                        {blocked.length > 0 && (
+                                            <>
+                                                <p className="mt-8 text-sm font-bold uppercase text-slate-400">
+                                                    Bloqueadas ({blocked.length})
+                                                </p>
+                                                <ul className='mt-3 space-y-5'>
+                                                    {blocked.map(renderCard)}
+                                                </ul>
+                                            </>
+                                        )}
+                                    </>
+                                )
+                            })() : (
+                                <ul className='mt-5 space-y-5'>
+                                    {tasks.length === 0 ? (
+                                        <li className="text-gray-500 text-center pt-3">No Hay tareas</li>
+                                    ) : (
+                                        tasks.map(renderCard)
+                                    )}
+                                </ul>
+                            )}
                         </div>
                     ))}
                 </DndContext>

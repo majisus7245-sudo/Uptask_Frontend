@@ -4,7 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import type { Task, TaskFormData } from '@/types/index';
 import TaskForm from './TaskForm';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getFullProject } from '@/api/ProjectAPI';
+import { useAuth } from '@/hooks/useAuth';
+import { isManager } from '@/utils/policies';
 import { updateTask } from '@/api/TaskAPI';
 import { toast } from 'react-toastify';
 
@@ -18,7 +21,18 @@ export default function EditTaskModal({data, taskId} : EditTaskModalProps) {
     const params = useParams()
     const projectId = params.projectId!
 
+    const { data: user } = useAuth()
+    const { data: project } = useQuery({
+        queryKey: ['project', projectId],
+        queryFn: () => getFullProject(projectId),
+    })
+    const canAssign = !!project && !!user && isManager(project.manager, user._id)
+
     const { register, handleSubmit, formState: { errors }, reset } = useForm<TaskFormData>({defaultValues: {
+        code: data.code,
+        duration: data.duration,
+        predecessors: data.predecessors,
+        assignedTo: data.assignedTo?._id ?? '',
         name: data.name,
         description: data.description
     }})
@@ -34,7 +48,7 @@ export default function EditTaskModal({data, taskId} : EditTaskModalProps) {
             queryClient.invalidateQueries({queryKey: ['project', projectId]})
             queryClient.invalidateQueries({queryKey: ['task', taskId]})
             toast.success(data)
-            reset({name: '', description: ''})
+            reset()
             navigate(location.pathname, {replace: true})
         }
     })
@@ -98,6 +112,8 @@ export default function EditTaskModal({data, taskId} : EditTaskModalProps) {
                                     <TaskForm 
                                         register={register}
                                         errors={errors}
+                                        currentTaskId={taskId}
+                                        canAssign={canAssign}
                                     />
                     
                                     <input

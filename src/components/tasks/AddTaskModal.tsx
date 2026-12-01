@@ -23,6 +23,10 @@ export default function AddTaskModal() {
     const projectId = params.projectId!
 
     const initialValues : TaskFormData = {
+        code: '',
+        duration: 1,
+        predecessors: [],
+        assignedTo: '',
         name: '',
         description: ''
     }

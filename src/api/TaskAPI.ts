@@ -2,6 +2,18 @@ import { isAxiosError } from "axios";
 import api from "@/lib/axios";
 import { type TaskFormData, type Project, type Task, taskSchema } from "@/types/index";
 
+/** Adapta los datos del formulario al formato que espera la API */
+const toPayload = (formData: TaskFormData) => ({
+    ...formData,
+    code: formData.code.trim().toUpperCase(),
+    duration: Number(formData.duration),
+    // react-hook-form devuelve string/false cuando solo hay un checkbox
+    predecessors: Array.isArray(formData.predecessors)
+        ? formData.predecessors
+        : (typeof formData.predecessors === 'string' && formData.predecessors ? [formData.predecessors] : []),
+    assignedTo: formData.assignedTo || null
+})
+
 type TaskAPI = {
     formData: TaskFormData
     projectId: Project['_id']
@@ -12,12 +24,12 @@ type TaskAPI = {
 export async function createTask({formData, projectId} : Pick<TaskAPI, 'formData' | 'projectId'>){
     try {
         const url = `/projects/${projectId}/task`
-        const { data } = await api.post<string>(url, formData)
+        const { data } = await api.post<string>(url, toPayload(formData))
 
         return data
     } catch (error) {
         if(isAxiosError(error) && error.response){
-            throw new Error(error.response.data.error)
+            throw new Error(error.response.data.error ?? error.response.data.errors)
         }
     }
 }
@@ -31,7 +43,7 @@ export async function getTaskById({projectId, taskId} : Pick<TaskAPI, 'projectId
             return response.data
     } catch (error) {
         if(isAxiosError(error) && error.response){
-            throw new Error(error.response.data.error)
+            throw new Error(error.response.data.error ?? error.response.data.errors)
         }
     }
 }
@@ -39,12 +51,12 @@ export async function getTaskById({projectId, taskId} : Pick<TaskAPI, 'projectId
 export async function updateTask({projectId, taskId, formData} : Pick<TaskAPI, 'projectId' | 'taskId' | 'formData'>){
     try {
         const url = `/projects/${projectId}/task/${taskId}`
-        const { data } = await api.put<string>(url, formData)
+        const { data } = await api.put<string>(url, toPayload(formData))
         
         return data
     } catch (error) {
         if(isAxiosError(error) && error.response){
-            throw new Error(error.response.data.error)
+            throw new Error(error.response.data.error ?? error.response.data.errors)
         }
     }
 }
@@ -57,7 +69,7 @@ export async function deleteTask({projectId, taskId} : Pick<TaskAPI, 'projectId'
         return data
     } catch (error) {
         if(isAxiosError(error) && error.response){
-            throw new Error(error.response.data.error)
+            throw new Error(error.response.data.error ?? error.response.data.errors)
         }
     }
 }
@@ -69,7 +81,7 @@ export async function updateStatusTask({projectId, taskId, status} : Pick<TaskAP
         return data
     } catch (error) {
         if(isAxiosError(error) && error.response){
-            throw new Error(error.response.data.errors)
+            throw new Error(error.response.data.error ?? error.response.data.errors)
         }
     }
 }

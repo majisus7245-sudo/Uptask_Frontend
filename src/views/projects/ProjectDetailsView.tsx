@@ -7,7 +7,7 @@ import EditTaskData from "@/components/tasks/EditTaskData"
 import TaskModalDetails from "@/components/tasks/TaskModalDetails"
 import { useAuth } from "@/hooks/useAuth"
 import { isManager } from "@/utils/policies"
-import { useMemo } from "react"
+import NetworkDiagramModal from "@/components/tasks/NetworkDiagramModal"
 
 export default function ProjectDetailsView() {
 
@@ -23,8 +23,6 @@ export default function ProjectDetailsView() {
         retry: false
     }) 
 
-    const canEdit = useMemo(() => data?.manager === user?._id ,[data, user])
-
     if(isLoading && authLoading)
         return 'Cargando...'
 
@@ -37,8 +35,17 @@ export default function ProjectDetailsView() {
                 <h1 className=" text-5xl font-black">{data.projectName}</h1>  
                 <p className=" text-2xl font-light text-gray-500 mt-5">{data.description}</p>
 
+                <nav className="my-5 flex flex-wrap gap-3">
+                    <button type="button"
+                        className="bg-slate-700 hover:bg-slate-800 px-10 py-3 text-white text-xl font-bold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        onClick={() => navigate(location.pathname + '?network=true')}
+                        disabled={data.tasks.length === 0}
+                    >
+                        Diagrama de Red
+                    </button>
+
                 {isManager(data.manager, user._id) && (
-                    <nav className="my-5 flex gap-3">
+                    <>
                         <button type="button"
                             className="bg-purple-400 hover:bg-purple-500 px-10 py-3 text-white text-xl font-bold  cursor-pointer transition-colors"
                             onClick={() => navigate(location.pathname + '?newTask=true')}
@@ -52,13 +59,16 @@ export default function ProjectDetailsView() {
                         >
                             Colaboradores
                         </Link>
-                    </nav>
-                )}  
+                    </>
+                )}
+                </nav>
                 <TaskList 
                     tasks={data.tasks}
-                    canEdit={canEdit}
+                    managerId={data.manager}
+                    userId={user._id}
                 />
                 <AddTaskModal />
+                <NetworkDiagramModal tasks={data.tasks} />
                 <EditTaskData />
                 <TaskModalDetails />
             </>
