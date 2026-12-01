@@ -5,6 +5,7 @@ import type { Task, TaskFormData } from "@/types/index";
 import { getFullProject } from "@/api/ProjectAPI";
 import { getProjectTeam } from "@/api/TeamAPI";
 import ErrorMessage from "../ErrorMessage";
+import { useAuth } from "@/hooks/useAuth";
 
 type TaskFormProps = {
     errors: FieldErrors<TaskFormData>
@@ -27,6 +28,8 @@ export default function TaskForm({errors, register, currentTaskId, canAssign = t
         queryKey: ['projectTeam', projectId],
         queryFn: () => getProjectTeam(projectId),
     })
+
+    const { data: user } = useAuth()
 
     const otherTasks = project?.tasks.filter(task => task._id !== currentTaskId) ?? []
 
@@ -158,6 +161,13 @@ export default function TaskForm({errors, register, currentTaskId, canAssign = t
                     {...register("assignedTo")}
                 >
                     <option value="">Pendiente por asignar</option>
+                    {project && (
+                        <option value={project.manager}>
+                            {user?._id === project.manager
+                                ? `${user.name} (${user.email}) - Project Manager`
+                                : 'Project Manager'}
+                        </option>
+                    )}
                     {team?.map(member => (
                         <option key={member._id} value={member._id}>
                             {member.name} ({member.email})
