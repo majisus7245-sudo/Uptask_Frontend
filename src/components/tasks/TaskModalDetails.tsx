@@ -114,7 +114,7 @@ export default function TaskModalDetails() {
                                         <p><span className='font-bold'>Duración:</span> {data.duration} {data.duration === 1 ? 'día' : 'días'}</p>
                                         <p>
                                             <span className='font-bold'>Predecesoras:</span>{' '}
-                                            {predecessorCodes.length ? predecessorCodes.join(', ') : 'Ninguna (inicia el día 1)'}
+                                            {predecessorCodes.length ? predecessorCodes.join(', ') : 'Ninguna (inicia el día 0)'}
                                         </p>
                                         <p>
                                             <span className='font-bold'>Responsable:</span>{' '}

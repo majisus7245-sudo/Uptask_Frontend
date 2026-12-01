@@ -8,16 +8,24 @@ type NetworkDiagramModalProps = {
     tasks: TaskProject[]
 }
 
-const RADIUS = 28
-const COL_WIDTH = 150
-const ROW_HEIGHT = 100
-const PADDING = 60
+// Nodo de tarea (formato "actividad en el nodo")
+const NODE_W = 132
+const NODE_H = 78
+const ROW_H = NODE_H / 3
+const CELL_W = NODE_W / 3
+// Nodos Inicio / Fin
+const TERMINAL_R = 26
+
+const COL_WIDTH = 200
+const ROW_HEIGHT = 115
+const PADDING = 70
 
 const CRITICAL = '#dc2626'
 const NORMAL = '#64748b'
 
 type Point = { x: number, y: number }
-type Edge = { from: Point, to: Point, critical: boolean, key: string }
+type Shape = Point & { kind: 'task' | 'terminal' }
+type Edge = { from: Shape, to: Shape, critical: boolean, key: string }
 
 export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps) {
 
@@ -25,6 +33,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
     const location = useLocation()
     const show = new URLSearchParams(location.search).get('network') === 'true'
     const close = () => navigate(location.pathname, { replace: true })
+    const openTask = (taskId: string) => navigate(location.pathname + `?viewTask=${taskId}`)
 
     const result = useMemo(() => calculateCPM(tasks), [tasks])
 
@@ -38,30 +47,30 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
         nodes.forEach(n => columns[n.level].push(n))
 
         const rowOf = new Map<string, number>()
+        const avgRow = (n: CPMNode) => n.predecessors.length
+            ? n.predecessors.reduce((sum, p) => sum + (rowOf.get(p) ?? 0), 0) / n.predecessors.length
+            : 0
         columns.forEach(col => {
             col.sort((a, b) => avgRow(a) - avgRow(b))
             col.forEach((n, i) => rowOf.set(n.id, i))
         })
-        function avgRow(n: CPMNode) {
-            if (!n.predecessors.length) return 0
-            return n.predecessors.reduce((sum, p) => sum + (rowOf.get(p) ?? 0), 0) / n.predecessors.length
-        }
 
         const maxRows = Math.max(...columns.map(c => c.length))
         const height = PADDING * 2 + (maxRows - 1) * ROW_HEIGHT
         const totalCols = maxLevel + 3 // + Inicio y Fin
         const width = PADDING * 2 + (totalCols - 1) * COL_WIDTH
 
-        const pos = new Map<string, Point>()
+        const pos = new Map<string, Shape>()
         columns.forEach((col, level) => {
             const offset = (maxRows - col.length) * ROW_HEIGHT / 2
             col.forEach((n, i) => pos.set(n.id, {
+                kind: 'task',
                 x: PADDING + (level + 1) * COL_WIDTH,
                 y: PADDING + offset + i * ROW_HEIGHT
             }))
         })
-        const start: Point = { x: PADDING, y: height / 2 }
-        const end: Point = { x: PADDING + (totalCols - 1) * COL_WIDTH, y: height / 2 }
+        const start: Shape = { kind: 'terminal', x: PADDING, y: height / 2 }
+        const end: Shape = { kind: 'terminal', x: PADDING + (totalCols - 1) * COL_WIDTH, y: height / 2 }
 
         const edges: Edge[] = []
         nodes.forEach(n => {
@@ -156,44 +165,28 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                                 <TerminalNode point={diagram.start} label="Inicio" />
                                                 <TerminalNode point={diagram.end} label="Fin" />
 
-                                                {result.nodes.map(node => {
-                                                    const p = diagram.pos.get(node.id)!
-                                                    return (
-                                                        <g key={node.id}>
-                                                            <title>
-                                                                {`${node.code} - ${node.name}\nDuración: ${fmt(node.duration)}\nES: ${fmt(node.es)} | EF: ${fmt(node.ef)}\nLS: ${fmt(node.ls)} | LF: ${fmt(node.lf)}\nHolgura: ${fmt(node.slack)}`}
-                                                            </title>
-                                                            <circle
-                                                                cx={p.x} cy={p.y} r={RADIUS}
-                                                                fill={node.critical ? '#fee2e2' : '#ffffff'}
-                                                                stroke={node.critical ? CRITICAL : NORMAL}
-                                                                strokeWidth={node.critical ? 3 : 1.5}
-                                                            />
-                                                            <text
-                                                                x={p.x} y={p.y}
-                                                                textAnchor="middle" dominantBaseline="central"
-                                                                className="font-black"
-                                                                fontSize={node.code.length > 3 ? 12 : 16}
-                                                                fill={node.critical ? CRITICAL : '#334155'}
-                                                            >
-                                                                {node.code}
-                                                            </text>
-                                                        </g>
-                                                    )
-                                                })}
+                                                {result.nodes.map(node => (
+                                                    <TaskNode
+                                                        key={node.id}
+                                                        node={node}
+                                                        point={diagram.pos.get(node.id)!}
+                                                        onClick={() => openTask(node.id)}
+                                                    />
+                                                ))}
                                             </svg>
                                         </div>
 
-                                        <div className="flex gap-6 mt-4 text-sm text-slate-600">
+                                        <div className="flex flex-wrap items-center gap-6 mt-4 text-sm text-slate-600">
+                                            <NodeLegend />
                                             <span className="flex items-center gap-2">
-                                                <span className="inline-block w-4 h-4 rounded-full border-2" style={{ borderColor: CRITICAL, background: '#fee2e2' }} />
+                                                <span className="inline-block w-4 h-4 border-2" style={{ borderColor: CRITICAL, background: '#fee2e2' }} />
                                                 Tarea crítica (holgura 0)
                                             </span>
                                             <span className="flex items-center gap-2">
-                                                <span className="inline-block w-4 h-4 rounded-full border" style={{ borderColor: NORMAL }} />
+                                                <span className="inline-block w-4 h-4 border bg-white" style={{ borderColor: NORMAL }} />
                                                 Tarea con holgura
                                             </span>
-                                            <span className="text-slate-400">Pasa el cursor sobre una tarea para ver sus tiempos</span>
+                                            <span className="text-slate-400">Haz clic en una tarea para verla</span>
                                         </div>
                                     </>
                                 )}
@@ -206,10 +199,70 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
     )
 }
 
+/**
+ * Nodo de tarea:
+ *   Inicio temprano | Duración | Fin temprano
+ *                   ID
+ *   Inicio tardío   | Holgura  | Fin tardío
+ */
+function TaskNode({ node, point, onClick }: { node: CPMNode, point: Point, onClick: () => void }) {
+    const color = node.critical ? CRITICAL : NORMAL
+    const x = point.x - NODE_W / 2
+    const y = point.y - NODE_H / 2
+    const strokeWidth = node.critical ? 2.5 : 1.5
+
+    const top = [node.es, node.duration, node.ef]
+    const bottom = [node.ls, node.slack, node.lf]
+
+    return (
+        <g onClick={onClick} className="cursor-pointer group">
+            <title>{node.name}</title>
+            <rect
+                x={x} y={y} width={NODE_W} height={NODE_H} rx={4}
+                fill={node.critical ? '#fee2e2' : '#ffffff'}
+                stroke={color} strokeWidth={strokeWidth}
+                className="transition-opacity group-hover:opacity-80"
+            />
+            {/* separadores horizontales */}
+            <line x1={x} y1={y + ROW_H} x2={x + NODE_W} y2={y + ROW_H} stroke={color} strokeWidth={1} />
+            <line x1={x} y1={y + ROW_H * 2} x2={x + NODE_W} y2={y + ROW_H * 2} stroke={color} strokeWidth={1} />
+            {/* separadores verticales (fila superior e inferior) */}
+            {[1, 2].map(i => (
+                <Fragment key={i}>
+                    <line x1={x + CELL_W * i} y1={y} x2={x + CELL_W * i} y2={y + ROW_H} stroke={color} strokeWidth={1} />
+                    <line x1={x + CELL_W * i} y1={y + ROW_H * 2} x2={x + CELL_W * i} y2={y + NODE_H} stroke={color} strokeWidth={1} />
+                </Fragment>
+            ))}
+
+            {top.map((value, i) => (
+                <text key={`t${i}`} x={x + CELL_W * i + CELL_W / 2} y={y + ROW_H / 2}
+                    textAnchor="middle" dominantBaseline="central" fontSize={11} fill="#334155">
+                    {fmt(value)}
+                </text>
+            ))}
+
+            <text x={point.x} y={point.y}
+                textAnchor="middle" dominantBaseline="central"
+                fontSize={14} fontWeight={900} fill={node.critical ? CRITICAL : '#1e293b'}>
+                {node.code}
+            </text>
+
+            {bottom.map((value, i) => (
+                <text key={`b${i}`} x={x + CELL_W * i + CELL_W / 2} y={y + ROW_H * 2 + ROW_H / 2}
+                    textAnchor="middle" dominantBaseline="central" fontSize={11}
+                    fill={i === 1 && node.critical ? CRITICAL : '#334155'}
+                    fontWeight={i === 1 ? 700 : 400}>
+                    {fmt(value)}
+                </text>
+            ))}
+        </g>
+    )
+}
+
 function TerminalNode({ point, label }: { point: Point, label: string }) {
     return (
         <g>
-            <circle cx={point.x} cy={point.y} r={RADIUS} fill="#f1f5f9" stroke={NORMAL} strokeWidth={1.5} strokeDasharray="4 3" />
+            <circle cx={point.x} cy={point.y} r={TERMINAL_R} fill="#f1f5f9" stroke={NORMAL} strokeWidth={1.5} strokeDasharray="4 3" />
             <text x={point.x} y={point.y} textAnchor="middle" dominantBaseline="central" fontSize={12} fill={NORMAL}>
                 {label}
             </text>
@@ -217,17 +270,41 @@ function TerminalNode({ point, label }: { point: Point, label: string }) {
     )
 }
 
-/** Recorta la línea para que empiece y termine en el borde de los círculos */
-function trimLine(from: Point, to: Point) {
+/** Leyenda del formato de cada nodo */
+function NodeLegend() {
+    const cell = 'border border-slate-400 px-1.5 py-0.5 text-center'
+    return (
+        <table className="text-[11px] bg-white border-collapse">
+            <tbody>
+                <tr><td className={cell}>Inicio temprano</td><td className={cell}>Duración</td><td className={cell}>Fin temprano</td></tr>
+                <tr><td className={`${cell} font-bold`} colSpan={3}>ID de la tarea</td></tr>
+                <tr><td className={cell}>Inicio tardío</td><td className={cell}>Holgura</td><td className={cell}>Fin tardío</td></tr>
+            </tbody>
+        </table>
+    )
+}
+
+/** Distancia del centro al borde de la figura en la dirección (ux, uy) */
+function borderDistance(shape: Shape, ux: number, uy: number) {
+    if (shape.kind === 'terminal') return TERMINAL_R
+    const tx = Math.abs(ux) > 1e-9 ? (NODE_W / 2) / Math.abs(ux) : Infinity
+    const ty = Math.abs(uy) > 1e-9 ? (NODE_H / 2) / Math.abs(uy) : Infinity
+    return Math.min(tx, ty)
+}
+
+/** Recorta la línea para que empiece y termine en el borde de cada figura */
+function trimLine(from: Shape, to: Shape) {
     const dx = to.x - from.x
     const dy = to.y - from.y
     const len = Math.hypot(dx, dy) || 1
     const ux = dx / len
     const uy = dy / len
+    const d1 = borderDistance(from, ux, uy)
+    const d2 = borderDistance(to, ux, uy) + 2
     return {
-        x1: from.x + ux * RADIUS,
-        y1: from.y + uy * RADIUS,
-        x2: to.x - ux * (RADIUS + 2),
-        y2: to.y - uy * (RADIUS + 2)
+        x1: from.x + ux * d1,
+        y1: from.y + uy * d1,
+        x2: to.x - ux * d2,
+        y2: to.y - uy * d2
     }
 }

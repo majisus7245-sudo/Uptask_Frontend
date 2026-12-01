@@ -118,12 +118,12 @@ export default function TaskForm({errors, register, currentTaskId, canAssign = t
                 <p className="font-normal text-2xl">Tareas predecesoras</p>
                 {otherTasks.length === 0 ? (
                     <p className="text-slate-500">
-                        No hay otras tareas. Esta tarea iniciará desde el día 1.
+                        No hay otras tareas. Esta tarea iniciará desde el día 0.
                     </p>
                 ) : (
                     <>
                         <p className="text-sm text-slate-500">
-                            Si no seleccionas ninguna, la tarea inicia desde el día 1.
+                            Si no seleccionas ninguna, la tarea inicia desde el día 0.
                         </p>
                         <div className="flex flex-wrap gap-3">
                             {otherTasks.map(task => (
