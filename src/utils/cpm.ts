@@ -16,6 +16,12 @@ export type CPMNode = {
     level: number // columna en el diagrama
 }
 
+/** Tolerancia para comparar duraciones con decimales */
+export const EPS = 1e-9
+
+/** Redondea para mostrar (evita 0.30000000000000004) */
+export const fmt = (n: number) => Number(n.toFixed(3))
+
 export type CPMResult =
     | { ok: true, nodes: CPMNode[], duration: number, criticalPaths: string[][] }
     | { ok: false, error: string }
@@ -68,7 +74,7 @@ export function calculateCPM(tasks: TaskProject[]): CPMResult {
         node.lf = succs.length ? Math.min(...succs.map(s => s.ls)) : duration
         node.ls = node.lf - node.duration
         node.slack = node.ls - node.es
-        node.critical = node.slack === 0
+        node.critical = Math.abs(node.slack) < EPS
     })
 
     // Rutas críticas (máximo 10 para no saturar)
@@ -77,7 +83,7 @@ export function calculateCPM(tasks: TaskProject[]): CPMResult {
         if (criticalPaths.length >= 10) return
         const next = node.successors.map(s => nodes.get(s)!).filter(s => isCriticalEdge(node, s))
         if (next.length === 0) {
-            if (node.ef === duration) criticalPaths.push([...path, node.code])
+            if (Math.abs(node.ef - duration) < EPS) criticalPaths.push([...path, node.code])
             return
         }
         next.forEach(s => walk(s, [...path, node.code]))
@@ -88,4 +94,4 @@ export function calculateCPM(tasks: TaskProject[]): CPMResult {
 }
 
 export const isCriticalEdge = (from: CPMNode, to: CPMNode) =>
-    from.critical && to.critical && from.ef === to.es
+    from.critical && to.critical && Math.abs(from.ef - to.es) < EPS

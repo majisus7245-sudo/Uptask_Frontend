@@ -2,7 +2,7 @@ import { Fragment, useMemo } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { TaskProject } from '@/types/index';
-import { calculateCPM, isCriticalEdge, type CPMNode } from '@/utils/cpm';
+import { calculateCPM, isCriticalEdge, EPS, fmt, type CPMNode } from '@/utils/cpm';
 
 type NetworkDiagramModalProps = {
     tasks: TaskProject[]
@@ -73,7 +73,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                 edges.push({ from: pos.get(n.id)!, to: pos.get(s)!, critical: isCriticalEdge(n, succ), key: `${n.id}-${s}` })
             })
             if (n.successors.length === 0) {
-                edges.push({ from: pos.get(n.id)!, to: end, critical: n.critical && n.ef === result.duration, key: `${n.id}-end` })
+                edges.push({ from: pos.get(n.id)!, to: end, critical: n.critical && Math.abs(n.ef - result.duration) < EPS, key: `${n.id}-end` })
             }
         })
 
@@ -118,7 +118,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                         <div className="flex flex-wrap gap-x-8 gap-y-2 text-lg mb-5">
                                             <p>
                                                 <span className="font-bold">Duración total: </span>
-                                                {result.duration} {result.duration === 1 ? 'día' : 'días'}
+                                                {fmt(result.duration)} {result.duration === 1 ? 'día' : 'días'}
                                             </p>
                                             <p>
                                                 <span className="font-bold">Ruta crítica: </span>
@@ -161,7 +161,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                                     return (
                                                         <g key={node.id}>
                                                             <title>
-                                                                {`${node.code} - ${node.name}\nDuración: ${node.duration}\nInicio temprano: ${node.es + 1} | Fin temprano: ${node.ef}\nInicio tardío: ${node.ls + 1} | Fin tardío: ${node.lf}\nHolgura: ${node.slack}`}
+                                                                {`${node.code} - ${node.name}\nDuración: ${fmt(node.duration)}\nES: ${fmt(node.es)} | EF: ${fmt(node.ef)}\nLS: ${fmt(node.ls)} | LF: ${fmt(node.lf)}\nHolgura: ${fmt(node.slack)}`}
                                                             </title>
                                                             <circle
                                                                 cx={p.x} cy={p.y} r={RADIUS}

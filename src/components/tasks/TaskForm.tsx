@@ -61,15 +61,14 @@ export default function TaskForm({errors, register, currentTaskId, canAssign = t
                     <input
                         id="duration"
                         type="number"
-                        min={1}
-                        step={1}
-                        placeholder="Ej. 3"
+                        min={0.001}
+                        step="any"
+                        placeholder="Ej. 0.5, 1, 3"
                         className="w-full p-3 border-gray-300 border"
                         {...register("duration", {
                             required: "La duración es obligatoria",
                             valueAsNumber: true,
-                            min: { value: 1, message: "La duración mínima es 1 día" },
-                            validate: value => Number.isInteger(value) || "La duración debe ser un número entero"
+                            validate: value => (Number.isFinite(value) && value > 0) || "La duración debe ser mayor a 0"
                         })}
                     />
                     {errors.duration && (
