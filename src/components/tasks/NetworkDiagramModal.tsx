@@ -1,8 +1,9 @@
 import { Fragment, useMemo } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { TaskProject } from '@/types/index';
+import type { TaskProject, TaskStatus } from '@/types/index';
 import { calculateCPM, isCriticalEdge, EPS, fmt, type CPMNode } from '@/utils/cpm';
+import { statusTranslations } from '@/locales/es';
 
 type NetworkDiagramModalProps = {
     tasks: TaskProject[]
@@ -22,6 +23,25 @@ const PADDING = 70
 
 const CRITICAL = '#dc2626'
 const NORMAL = '#64748b'
+
+// Estado actual de la tarea: mismos colores que las columnas del tablero (TaskList)
+const STATUS_R = 10
+const STATUS_ORDER: TaskStatus[] = ['pending', 'onHold', 'inProgress', 'underReview', 'completed']
+const STATUS_COLORS: Record<TaskStatus, string> = {
+    pending: '#64748b',     // slate-500
+    onHold: '#3b82f6',      // blue-500
+    inProgress: '#ef4444',  // red-500
+    underReview: '#f59e0b', // amber-500
+    completed: '#10b981'    // emerald-500
+}
+// Símbolo dentro del círculo, para no depender solo del color
+const STATUS_ICONS: Record<TaskStatus, string> = {
+    pending: '',
+    onHold: 'II',
+    inProgress: '▶',
+    underReview: '?',
+    completed: '✓'
+}
 
 type Point = { x: number, y: number }
 type Shape = Point & { kind: 'task' | 'terminal' }
@@ -135,6 +155,10 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                                     {result.criticalPaths.map(p => p.join(' → ')).join('  |  ')}
                                                 </span>
                                             </p>
+                                            <p>
+                                                <span className="font-bold">Avance: </span>
+                                                {result.nodes.filter(n => n.status === 'completed').length} de {result.nodes.length} tareas completadas
+                                            </p>
                                         </div>
 
                                         <div className="overflow-auto border border-slate-200 rounded-lg bg-slate-50">
@@ -188,6 +212,21 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                             </span>
                                             <span className="text-slate-400">Haz clic en una tarea para verla</span>
                                         </div>
+
+                                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-sm text-slate-600">
+                                            <span className="font-bold">Estado actual:</span>
+                                            {STATUS_ORDER.map(status => {
+                                                const count = result.nodes.filter(n => n.status === status).length
+                                                return (
+                                                    <span key={status} className="flex items-center gap-2">
+                                                        <svg width={STATUS_R * 2 + 4} height={STATUS_R * 2 + 4}>
+                                                            <StatusBadge status={status} cx={STATUS_R + 2} cy={STATUS_R + 2} />
+                                                        </svg>
+                                                        {statusTranslations[status]} ({count})
+                                                    </span>
+                                                )
+                                            })}
+                                        </div>
                                     </>
                                 )}
                             </Dialog.Panel>
@@ -216,7 +255,7 @@ function TaskNode({ node, point, onClick }: { node: CPMNode, point: Point, onCli
 
     return (
         <g onClick={onClick} className="cursor-pointer group">
-            <title>{node.name}</title>
+            <title>{`${node.name} · Estado: ${statusTranslations[node.status]}`}</title>
             <rect
                 x={x} y={y} width={NODE_W} height={NODE_H} rx={4}
                 fill={node.critical ? '#fee2e2' : '#ffffff'}
@@ -255,6 +294,22 @@ function TaskNode({ node, point, onClick }: { node: CPMNode, point: Point, onCli
                     {fmt(value)}
                 </text>
             ))}
+
+            {/* Estado actual de la tarea en la esquina superior derecha */}
+            <StatusBadge status={node.status} cx={x + NODE_W} cy={y} />
+        </g>
+    )
+}
+
+/** Círculo de color con símbolo que indica el estado actual de la tarea */
+function StatusBadge({ status, cx, cy }: { status: TaskStatus, cx: number, cy: number }) {
+    return (
+        <g>
+            <circle cx={cx} cy={cy} r={STATUS_R} fill={STATUS_COLORS[status]} stroke="#ffffff" strokeWidth={2} />
+            <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central"
+                fontSize={status === 'onHold' ? 8 : 11} fontWeight={900} fill="#ffffff">
+                {STATUS_ICONS[status]}
+            </text>
         </g>
     )
 }

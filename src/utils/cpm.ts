@@ -1,9 +1,10 @@
-import type { TaskProject } from "@/types/index"
+import type { TaskProject, TaskStatus } from "@/types/index"
 
 export type CPMNode = {
     id: string
     code: string
     name: string
+    status: TaskStatus // estado actual de la tarea
     duration: number
     predecessors: string[]
     successors: string[]
@@ -35,6 +36,7 @@ export function calculateCPM(tasks: TaskProject[]): CPMResult {
         id: task._id,
         code: task.code || '?',
         name: task.name,
+        status: task.status,
         duration: task.duration,
         // Ignorar predecesoras que ya no existen
         predecessors: task.predecessors.filter(p => p !== task._id && tasks.some(t => t._id === p)),
