@@ -73,7 +73,8 @@ export default function TaskCard({task, canEdit, canDelete, canMove, blockedBy} 
             <p className={`text-xl font-bold text-slate-600 text-left ${canMove ? 'cursor-grab' : 'cursor-default'}`}>
                 {task.name}
             </p>
-            <p className="text-slate-500">{task.description}</p>
+            {/* En el tablero solo 3 líneas; la descripción completa se ve al abrir la tarea */}
+            <p className="text-slate-500 line-clamp-3 break-words">{task.description}</p>
             <p className="text-sm">
                 <span className="font-bold text-slate-600">Responsable: </span>
                 {task.assignedTo

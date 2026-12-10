@@ -107,7 +107,7 @@ export default function TaskModalDetails() {
                                     > {data.name}
                                     </Dialog.Title>
 
-                                    <p className='text-lg text-slate-500 mb-2'>Descripción: {data.description}</p>
+                                    <p className='text-lg text-slate-500 mb-2 whitespace-pre-line break-words'>Descripción: {data.description}</p>
 
                                     <div className='grid grid-cols-2 gap-3 my-5 text-slate-600'>
                                         <p><span className='font-bold'>ID:</span> {data.code || '—'}</p>
