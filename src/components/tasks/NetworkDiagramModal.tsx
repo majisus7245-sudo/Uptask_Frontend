@@ -26,8 +26,10 @@ const NORMAL = '#64748b'
 
 // Estado actual de la tarea: mismos colores que las columnas del tablero (TaskList)
 const STATUS_R = 10
-const STATUS_ORDER: TaskStatus[] = ['pending', 'onHold', 'inProgress', 'underReview', 'completed']
-const STATUS_COLORS: Record<TaskStatus, string> = {
+type DiagramStatus = TaskStatus | 'blocked'
+const STATUS_ORDER: DiagramStatus[] = ['blocked', 'pending', 'onHold', 'inProgress', 'underReview', 'completed']
+const STATUS_COLORS: Record<DiagramStatus, string> = {
+    blocked: '#dc2626',
     pending: '#64748b',     // slate-500
     onHold: '#3b82f6',      // blue-500
     inProgress: '#ef4444',  // red-500
@@ -35,7 +37,8 @@ const STATUS_COLORS: Record<TaskStatus, string> = {
     completed: '#10b981'    // emerald-500
 }
 // Símbolo dentro del círculo, para no depender solo del color
-const STATUS_ICONS: Record<TaskStatus, string> = {
+const STATUS_ICONS: Record<DiagramStatus, string> = {
+    blocked: 'X',
     pending: '',
     onHold: 'II',
     inProgress: '▶',
@@ -56,6 +59,12 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
     const openTask = (taskId: string) => navigate(location.pathname + `?viewTask=${taskId}`)
 
     const result = useMemo(() => calculateCPM(tasks), [tasks])
+
+    const diagramStatus = (node: CPMNode): DiagramStatus =>
+        node.status === 'pending' &&
+        node.predecessors.some(id => result.ok && result.nodes.find(predecessor => predecessor.id === id)?.status !== 'completed')
+            ? 'blocked'
+            : node.status
 
     const diagram = useMemo(() => {
         if (!result.ok) return null
@@ -193,6 +202,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                                     <TaskNode
                                                         key={node.id}
                                                         node={node}
+                                                        status={diagramStatus(node)}
                                                         point={diagram.pos.get(node.id)!}
                                                         onClick={() => openTask(node.id)}
                                                     />
@@ -214,15 +224,15 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-sm text-slate-600">
-                                            <span className="font-bold">Estado actual:</span>
+                                            <span className="font-bold">Estado en el diagrama:</span>
                                             {STATUS_ORDER.map(status => {
-                                                const count = result.nodes.filter(n => n.status === status).length
+                                                const count = result.nodes.filter(n => diagramStatus(n) === status).length
                                                 return (
                                                     <span key={status} className="flex items-center gap-2">
                                                         <svg width={STATUS_R * 2 + 4} height={STATUS_R * 2 + 4}>
                                                             <StatusBadge status={status} cx={STATUS_R + 2} cy={STATUS_R + 2} />
                                                         </svg>
-                                                        {statusTranslations[status]} ({count})
+                                                        {status === 'blocked' ? 'Bloqueada' : statusTranslations[status]} ({count})
                                                     </span>
                                                 )
                                             })}
@@ -244,7 +254,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
  *                   ID
  *   Inicio tardío   | Holgura  | Fin tardío
  */
-function TaskNode({ node, point, onClick }: { node: CPMNode, point: Point, onClick: () => void }) {
+function TaskNode({ node, status, point, onClick }: { node: CPMNode, status: DiagramStatus, point: Point, onClick: () => void }) {
     const color = node.critical ? CRITICAL : NORMAL
     const x = point.x - NODE_W / 2
     const y = point.y - NODE_H / 2
@@ -255,7 +265,7 @@ function TaskNode({ node, point, onClick }: { node: CPMNode, point: Point, onCli
 
     return (
         <g onClick={onClick} className="cursor-pointer group">
-            <title>{`${node.name} · Estado: ${statusTranslations[node.status]}`}</title>
+            <title>{`${node.name} · Estado: ${status === 'blocked' ? 'Bloqueada' : statusTranslations[status]}`}</title>
             <rect
                 x={x} y={y} width={NODE_W} height={NODE_H} rx={4}
                 fill={node.critical ? '#fee2e2' : '#ffffff'}
@@ -296,13 +306,13 @@ function TaskNode({ node, point, onClick }: { node: CPMNode, point: Point, onCli
             ))}
 
             {/* Estado actual de la tarea en la esquina superior derecha */}
-            <StatusBadge status={node.status} cx={x + NODE_W} cy={y} />
+            <StatusBadge status={status} cx={x + NODE_W} cy={y} />
         </g>
     )
 }
 
 /** Círculo de color con símbolo que indica el estado actual de la tarea */
-function StatusBadge({ status, cx, cy }: { status: TaskStatus, cx: number, cy: number }) {
+function StatusBadge({ status, cx, cy }: { status: DiagramStatus, cx: number, cy: number }) {
     return (
         <g>
             <circle cx={cx} cy={cy} r={STATUS_R} fill={STATUS_COLORS[status]} stroke="#ffffff" strokeWidth={2} />
