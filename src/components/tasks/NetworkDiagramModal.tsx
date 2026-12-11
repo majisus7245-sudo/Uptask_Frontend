@@ -1,4 +1,5 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { TaskProject, TaskStatus } from '@/types/index';
@@ -57,12 +58,15 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
     const close = () => navigate(location.pathname, { replace: true })
     const openTask = (taskId: string) => navigate(location.pathname + `?viewTask=${taskId}`)
 
+    const { ref: panRef, dragging, onMouseDown, onClickCapture } = useDragToScroll()
+
     const result = useMemo(() => calculateCPM(tasks), [tasks])
 
     // Bloqueada = pendiente y con alguna predecesora que aún no se completa
-    const isBlocked = (node: CPMNode) =>
+    const isBlocked = useCallback((node: CPMNode) =>
         node.status === 'pending' &&
-        node.predecessors.some(id => result.ok && result.nodes.find(predecessor => predecessor.id === id)?.status !== 'completed')
+        node.predecessors.some(id => result.ok && result.nodes.find(predecessor => predecessor.id === id)?.status !== 'completed'),
+    [result])
 
     const diagram = useMemo(() => {
         if (!result.ok) return null
@@ -114,7 +118,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
         })
 
         return { width, height, pos, start, end, edges }
-    }, [result])
+    }, [result, isBlocked])
 
     return (
         <Transition appear show={show} as={Fragment}>
@@ -168,7 +172,12 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                             </p>
                                         </div>
 
-                                        <div className="overflow-auto border border-slate-200 rounded-lg bg-slate-50">
+                                        <div
+                                            ref={panRef}
+                                            onMouseDown={onMouseDown}
+                                            onClickCapture={onClickCapture}
+                                            className={`overflow-auto border border-slate-200 rounded-lg bg-slate-50 select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+                                        >
                                             <svg width={diagram.width} height={diagram.height} className="block">
                                                 <defs>
                                                     <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
@@ -219,7 +228,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                                 <span className="inline-block w-4 h-4 border bg-white" style={{ borderColor: NORMAL }} />
                                                 Tarea con holgura
                                             </span>
-                                            <span className="text-slate-400">Haz clic en una tarea para verla</span>
+                                            <span className="text-slate-400">Haz clic en una tarea para verla · arrastra el diagrama para recorrerlo</span>
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-sm text-slate-600">
@@ -337,6 +346,62 @@ function TerminalNode({ point, label }: { point: Point, label: string }) {
             </text>
         </g>
     )
+}
+
+/**
+ * Permite recorrer el diagrama arrastrando con el mouse (además de la rueda/barras).
+ * Si el mouse se movió más de unos píxeles se considera arrastre y no se abre la tarea.
+ */
+function useDragToScroll() {
+    const ref = useRef<HTMLDivElement>(null)
+    const drag = useRef({ active: false, moved: false, x: 0, y: 0, left: 0, top: 0 })
+    const [dragging, setDragging] = useState(false)
+
+    useEffect(() => {
+        const onMove = (e: MouseEvent) => {
+            const d = drag.current
+            const el = ref.current
+            if (!d.active || !el) return
+            const dx = e.clientX - d.x
+            const dy = e.clientY - d.y
+            if (!d.moved && Math.hypot(dx, dy) > 4) {
+                d.moved = true
+                setDragging(true)
+            }
+            if (d.moved) {
+                el.scrollLeft = d.left - dx
+                el.scrollTop = d.top - dy
+            }
+        }
+        const onUp = () => {
+            if (!drag.current.active) return
+            drag.current.active = false
+            setDragging(false)
+        }
+        window.addEventListener('mousemove', onMove)
+        window.addEventListener('mouseup', onUp)
+        return () => {
+            window.removeEventListener('mousemove', onMove)
+            window.removeEventListener('mouseup', onUp)
+        }
+    }, [])
+
+    const onMouseDown = (e: ReactMouseEvent) => {
+        if (e.button !== 0 || !ref.current) return
+        e.preventDefault() // evita seleccionar texto mientras se arrastra
+        drag.current = { active: true, moved: false, x: e.clientX, y: e.clientY, left: ref.current.scrollLeft, top: ref.current.scrollTop }
+    }
+
+    // Después de arrastrar, el clic no debe abrir la tarea que quedó bajo el mouse
+    const onClickCapture = (e: ReactMouseEvent) => {
+        if (drag.current.moved) {
+            e.stopPropagation()
+            e.preventDefault()
+            drag.current.moved = false
+        }
+    }
+
+    return { ref, dragging, onMouseDown, onClickCapture }
 }
 
 /** Leyenda del formato de cada nodo */
