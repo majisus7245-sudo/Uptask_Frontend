@@ -47,7 +47,7 @@ const STATUS_ICONS: Record<TaskStatus, string> = {
 
 type Point = { x: number, y: number }
 type Shape = Point & { kind: 'task' | 'terminal' }
-type Edge = { from: Shape, to: Shape, critical: boolean, key: string }
+type Edge = { from: Shape, to: Shape, critical: boolean, faded: boolean, key: string }
 
 export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps) {
 
@@ -102,14 +102,14 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
         const edges: Edge[] = []
         nodes.forEach(n => {
             if (n.predecessors.length === 0) {
-                edges.push({ from: start, to: pos.get(n.id)!, critical: n.critical, key: `start-${n.id}` })
+                edges.push({ from: start, to: pos.get(n.id)!, critical: n.critical, faded: isBlocked(n), key: `start-${n.id}` })
             }
             n.successors.forEach(s => {
                 const succ = nodes.find(x => x.id === s)!
-                edges.push({ from: pos.get(n.id)!, to: pos.get(s)!, critical: isCriticalEdge(n, succ), key: `${n.id}-${s}` })
+                edges.push({ from: pos.get(n.id)!, to: pos.get(s)!, critical: isCriticalEdge(n, succ), faded: isBlocked(n) || isBlocked(succ), key: `${n.id}-${s}` })
             })
             if (n.successors.length === 0) {
-                edges.push({ from: pos.get(n.id)!, to: end, critical: n.critical && Math.abs(n.ef - result.duration) < EPS, key: `${n.id}-end` })
+                edges.push({ from: pos.get(n.id)!, to: end, critical: n.critical && Math.abs(n.ef - result.duration) < EPS, faded: isBlocked(n), key: `${n.id}-end` })
             }
         })
 
