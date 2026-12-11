@@ -189,6 +189,7 @@ export default function NetworkDiagramModal({ tasks }: NetworkDiagramModalProps)
                                                             stroke={edge.critical ? CRITICAL : NORMAL}
                                                             strokeWidth={edge.critical ? 3 : 1.5}
                                                             markerEnd={`url(#${edge.critical ? 'arrow-critical' : 'arrow'})`}
+                                                            opacity={edge.faded ? BLOCKED_OPACITY : 1}
                                                         />
                                                     )
                                                 })}
